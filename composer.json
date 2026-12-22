@@ -1,0 +1,36 @@
+{
+  "name": "zanhosting/zansaml",
+  "description": "SAML 2.0 service provider for PHP: AuthnRequests, metadata, and strict response and signature verification.",
+  "homepage": "https://zanhosting.com/",
+  "type": "library",
+  "license": "Apache-2.0",
+  "authors": [
+    {
+      "name": "ZanHosting Corporation",
+      "homepage": "https://zanhosting.com/"
+    }
+  ],
+  "require": {
+    "php": ">=8.5",
+    "ext-dom": "*",
+    "ext-hash": "*",
+    "ext-libxml": "*",
+    "ext-mbstring": "*",
+    "ext-openssl": "*",
+    "ext-zlib": "*",
+    "zanhosting/zancrypto": "^0.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "ZanHosting\\ZanSaml\\": ""
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.1.x-dev"
+    }
+  },
+  "config": {
+    "sort-packages": true
+  }
+}
