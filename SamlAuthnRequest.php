@@ -21,28 +21,25 @@ use function rawurlencode;
 use function str_contains;
 
 /**
- * Our sign-in request to a provider (a SAML 2.0 AuthnRequest): it asks
- * the provider to sign the person in and post its answer to our address.
- * It travels through the browser, in the address it is sent to (the
- * redirect binding) or in a form it posts (the POST binding), signed
- * either way so the provider can tell it is ours.
+ * Builds a SAML 2.0 AuthnRequest asking an identity provider to sign a user in
+ * and post the response back to our ACS URL. Supports both the Redirect binding
+ * (deflated query parameter) and the POST binding (enveloped XML signature).
+ * Both bindings carry our signature, so the provider can tell the request is ours.
  */
 final readonly class SamlAuthnRequest
 {
     private function __construct(
-        /** The request's ID, which the provider's answer must name. */ public string $id,
-        /** The request, unsigned. */ public string $xml,
+        /** Request ID that the provider's response must reference in `InResponseTo`. */ public string $id,
+        /** Unsigned AuthnRequest XML. */ public string $xml,
     ) {}
 
     /**
-     * A new request. Its ID is random: the answer must name it, so one
-     * that could be guessed would let someone else's answer be passed off
-     * as the reply to this sign-in.
+     * Creates a new AuthnRequest with a random ID so an attacker cannot
+     * forge a matching `InResponseTo` response.
      *
-     * @param string $signOnUrl The provider's sign-on address this request
-     *     is sent to.
-     * @param bool $forceAuthn Whether the provider must have the person
-     *     sign in afresh (ForceAuthn), not take a session it holds.
+     * @param string $signOnUrl Identity provider sign-on endpoint URL.
+     * @param bool $forceAuthn Sets `ForceAuthn="true"` so the provider asks
+     *     the user to sign in again instead of reusing an existing session.
      */
     public static function create(
         string $serviceProviderEntityId,
@@ -51,7 +48,7 @@ final readonly class SamlAuthnRequest
         int $issuedAt,
         bool $forceAuthn = false,
     ): self {
-        // An XML ID never starts with a digit.
+        // XML IDs cannot start with a digit.
         $id = '_' . bin2hex(string: random_bytes(length: 20));
         $protocol = SamlNamespace::PROTOCOL->value;
         $assertion = SamlNamespace::ASSERTION->value;
@@ -60,7 +57,7 @@ final readonly class SamlAuthnRequest
         $destination = SamlXml::escaped(text: $signOnUrl);
         $answerTo = SamlXml::escaped(text: $assertionConsumerServiceUrl);
         $issuer = SamlXml::escaped(text: $serviceProviderEntityId);
-        // SAML Core §3.4.1: the identity provider authenticates the person afresh rather than relying on an earlier session.
+        // SAML Core §3.4.1: require the identity provider to re-authenticate instead of reusing an existing session.
         $forceAuthnAttribute = $forceAuthn ? ' ForceAuthn="true"' : '';
         return new self(
             id: $id,
@@ -74,12 +71,11 @@ final readonly class SamlAuthnRequest
     }
 
     /**
-     * The address to send the browser to, by the redirect binding: the
-     * request deflated into the query, with our signature over the query
-     * as SAML's bindings write it (§3.4.4.1).
+     * Builds the Redirect-binding URL: deflates the request into the query
+     * string and appends the signature as specified in SAML Bindings §3.4.4.1.
      *
-     * @param string|null $relayState Handed back with the answer, at most
-     *     80 bytes.
+     * @param string|null $relayState Opaque state echoed back in the response
+     *     (at most 80 bytes).
      */
     public function redirectUrl(
         string $signOnUrl,
@@ -106,7 +102,7 @@ final readonly class SamlAuthnRequest
             . rawurlencode(
                 string: SamlSignatureAlgorithm::of(keyType: $keyType)->value,
             );
-        // Signed exactly as sent: these three, in this order, already encoded.
+        // Sign the exact encoded query string in order: SAMLRequest, optional RelayState, and SigAlg.
         $signature = SamlSignature::signatureOver(
             signed: $query,
             privateKey: $privateKey,
@@ -122,9 +118,8 @@ final readonly class SamlAuthnRequest
     }
 
     /**
-     * The `SAMLRequest` field of the form the browser posts to the
-     * provider, by the POST binding: the request with our signature
-     * inside it, in base64.
+     * Builds the base64-encoded `SAMLRequest` form field for the POST binding,
+     * with an enveloped XML signature inside the element.
      */
     public function signedPostField(
         OpenSSLAsymmetricKey $privateKey,

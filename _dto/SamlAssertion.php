@@ -5,28 +5,27 @@ declare(strict_types=1);
 namespace ZanHosting\ZanSaml\_dto;
 
 /**
- * What a provider said of a person who signed in, read from the one
- * assertion whose signature was checked: who they are, when they signed
- * in, and the attributes the provider sent of them.
+ * User identity data extracted from a verified SAML assertion: subject ID,
+ * authentication timestamp, and attributes returned by the identity provider.
  */
 final readonly class SamlAssertion
 {
     /**
-     * @param array<string, list<string>> $attributes Each attribute's
-     *     values, by its Name as the provider wrote it.
+     * @param array<string, list<string>> $attributes Attribute values keyed by
+     *     the attribute `Name` from the provider.
      */
     public function __construct(
-        /** The assertion's own ID. */ public string $id,
-        /** The provider's name for the person. */ public string $nameId,
-        /** The kind of name it is (a NameID format), when the provider says. */ public ?string $nameIdFormat,
+        /** Assertion ID. */ public string $id,
+        /** Provider's NameID value for the user. */ public string $nameId,
+        /** NameID format URI, if provided. */ public ?string $nameIdFormat,
         public array $attributes,
-        /** When the person signed in at the provider, Unix seconds. */ public int $authenticatedAt,
-        /** How they signed in there (an authentication context class), when the provider says. */ public ?string $authenticationContext,
-        /** The provider's name for the session it holds, when it gives one. */ public ?string $sessionIndex,
-        /** When the assertion stops being valid, Unix seconds. */ public int $expiresAt,
+        /** Authentication timestamp at the provider, in Unix seconds. */ public int $authenticatedAt,
+        /** Authentication context class URI, if provided. */ public ?string $authenticationContext,
+        /** Provider session index, if provided. */ public ?string $sessionIndex,
+        /** Expiration timestamp of the assertion, in Unix seconds. */ public int $expiresAt,
     ) {}
 
-    /** The first value of an attribute; null when the provider sent none. */
+    /** Returns the first value for an attribute, or null if absent. */
     public function firstValue(string $attributeName): ?string
     {
         return $this->attributes[$attributeName][0] ?? null;

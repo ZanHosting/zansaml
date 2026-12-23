@@ -17,16 +17,15 @@ use function preg_split;
 use const PREG_SPLIT_NO_EMPTY;
 
 /**
- * SAML 2.0 metadata: the document each side gives the other to set a
- * connection up. A provider's says where it takes sign-in requests and
- * which certificates it signs with; ours says who we are, where answers
- * are posted and which certificate signs our requests.
- * A provider's metadata is read for those facts only. Whoever gives it to
- * us is whom we trust for it, so a signature on it is not checked.
+ * Reads and writes SAML 2.0 metadata used to configure a connection.
+ * Provider metadata describes its sign-on URLs and signing certificates;
+ * service provider metadata describes our entity ID, ACS URLs, and signing
+ * certificate. Provider metadata signatures are not verified because whoever
+ * supplies the metadata is the trusted source for it.
  */
 final class SamlMetadata
 {
-    /** The longest metadata taken, in bytes. One provider's is a few thousand; some carry several long certificates. */
+    /** Maximum accepted metadata size in bytes. Typical metadata is a few KB; some carry several large certificates. */
     public const int LONGEST_BYTES = 1_048_576;
 
     private const string SAML_2_PROTOCOL = 'urn:oasis:names:tc:SAML:2.0:protocol';
@@ -48,9 +47,9 @@ final class SamlMetadata
     private function __construct() {}
 
     /**
-     * The provider a metadata document describes, or why it does not read
-     * as one. The document is one entity's, or a group holding exactly
-     * one entity that is a provider, as older Keycloak wraps its own.
+     * Parses identity provider metadata, accepting either a single
+     * `EntityDescriptor` or an `EntitiesDescriptor` containing exactly one
+     * IdP entity (as older Keycloak exports wrap it).
      */
     public static function readIdentityProvider(string $xml): SamlIdentityProvider|SamlFailure
     {
@@ -109,7 +108,7 @@ final class SamlMetadata
             return SamlFailure::NOT_METADATA;
         }
         $parts = SamlXml::childElementsByName(parent: $descriptor);
-        // The first address given for each binding, as the provider orders them.
+        // Keep the first endpoint listed for each binding, preserving provider order.
         $signOnUrls = [];
         foreach ($parts[self::SIGN_ON_SERVICE] ?? [] as $service) {
             $location = $service->getAttribute(qualifiedName: 'Location');
@@ -142,10 +141,9 @@ final class SamlMetadata
     }
 
     /**
-     * Our own metadata, for a provider to read: who we are, the
-     * addresses its answers may be posted to (the first is the default),
-     * the certificate our requests are signed with, and that we sign
-     * requests and want what comes back signed.
+     * Generates our service provider metadata XML advertising our entity ID,
+     * ACS URLs (first entry marked default), signing certificate, and that we
+     * sign AuthnRequests and require signed assertions.
      *
      * @param non-empty-list<string> $assertionConsumerServiceUrls
      */
@@ -184,10 +182,8 @@ final class SamlMetadata
     }
 
     /**
-     * The certificates a provider's key descriptors give for signing (a
-     * descriptor with no use is for signing too), those that read and
-     * hold a key of a supported type; the same one given twice is kept
-     * once.
+     * Extracts unique valid signing certificates (including descriptors with
+     * no `use` attribute) whose keys use a supported algorithm.
      *
      * @param list<DOMElement> $keyDescriptors
      *
@@ -214,7 +210,7 @@ final class SamlMetadata
                         $certificate = $der === null
                             ? null
                             : X509Certificate::read(der: $der);
-                        // XML Signature has no ML-DSA algorithm, so such a key could never sign a response.
+                        // XML Signature does not define an ML-DSA algorithm, so skip ML-DSA keys.
                         $type = $certificate?->publicKey->type;
                         if (
                             $certificate !== null

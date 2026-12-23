@@ -8,8 +8,8 @@ use ZanHosting\ZanCrypto\x509\X509Certificate;
 use ZanHosting\ZanCrypto\x509\X509PublicKey;
 
 /**
- * A provider as its metadata describes it: its name, where it takes a
- * sign-in request, and the certificates whose keys it signs with.
+ * Identity provider configuration parsed from SAML 2.0 metadata: entity ID,
+ * sign-on endpoint URLs, and trusted signing certificates.
  */
 final readonly class SamlIdentityProvider
 {
@@ -19,14 +19,14 @@ final readonly class SamlIdentityProvider
      */
     public function __construct(
         public string $entityId,
-        /** Where it takes a request by the redirect binding; null when it does not. */ public ?string $redirectSignOnUrl,
-        /** Where it takes a request by the POST binding; null when it does not. */ public ?string $postSignOnUrl,
+        /** Redirect-binding SSO URL, or null if unsupported. */ public ?string $redirectSignOnUrl,
+        /** POST-binding SSO URL, or null if unsupported. */ public ?string $postSignOnUrl,
         public array $signingCertificates,
-        /** Whether it says it wants our requests signed. */ public bool $wantsRequestsSigned,
+        /** Whether the provider requests signed AuthnRequests. */ public bool $wantsRequestsSigned,
     ) {}
 
     /**
-     * The keys it signs with.
+     * Returns the public keys extracted from the provider's signing certificates.
      *
      * @return list<X509PublicKey>
      */

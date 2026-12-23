@@ -1,6 +1,6 @@
 {
   "name": "zanhosting/zansaml",
-  "description": "SAML 2.0 service provider for PHP: AuthnRequests, metadata, and strict response and signature verification.",
+  "description": "SAML 2.0 service provider for PHP: AuthnRequests, identity-provider and service-provider metadata, and strict response and signature verification.",
   "homepage": "https://zanhosting.com/",
   "type": "library",
   "license": "Apache-2.0",

@@ -28,14 +28,13 @@ use const OPENSSL_ALGO_SHA256;
 use const PREG_SPLIT_NO_EMPTY;
 
 /**
- * The one XML signature SAML needs, made and checked: a signature that
- * sits directly inside the element it signs, points at it by its ID, and
- * signs it whole, over exclusive canonicalization and SHA-256, with RSA
- * or ECDSA. XML Signature allows far more (other transforms, references
- * to other places, several references, keys carried in the signature);
- * none of that is taken, because that breadth is where the known SAML
- * bypasses live. The key is always one the caller trusts already: a key
- * or certificate carried in the signature itself is never read.
+ * Signs and verifies the single XML Signature profile used for SAML: an
+ * enveloped signature directly inside the signed element, referencing it by
+ * ID, using exclusive canonicalization, SHA-256, and RSA or ECDSA. Broader
+ * XML Signature features (extra transforms, external or multiple references,
+ * embedded keys) are rejected because they enable known SAML bypasses. Keys
+ * must always come from the caller's trusted list; embedded keys and
+ * certificates are never trusted.
  */
 final class SamlSignature
 {
@@ -43,21 +42,19 @@ final class SamlSignature
 
     private const string SHA256_DIGEST = 'http://www.w3.org/2001/04/xmlenc#sha256';
 
-    /** The namespace XML Signature 1.1 added, which names an EC key's value. */
+    /** XML Signature 1.1 namespace, used for EC key values. */
     private const string SIGNATURE_1_1 = 'http://www.w3.org/2009/xmldsig11#';
 
-    /** A prefix an InclusiveNamespaces list may name, or its word for the default namespace. */
+    /** Allowed entry in an InclusiveNamespaces PrefixList (`#default` or an XML prefix). */
     private const string PREFIX_PATTERN = '/^(?:#default|[A-Za-z_][A-Za-z0-9._-]*)$/D';
 
     private function __construct() {}
 
     /**
-     * Check the signature `$signature`, which sits directly inside the
-     * element it must sign, against the keys the caller trusts. Null when
-     * one of them made it over exactly that element; else the first check
-     * it fails. The signature is taken out of the element in the checking
-     * (that is what "enveloped" means: it signs the element without
-     * itself), so afterwards the element is as it was signed.
+     * Verifies `$signature` (a direct child of the element it must sign)
+     * against `$trustedKeys`. Returns null on success or the first SamlFailure
+     * encountered. Removes the enveloped signature element during verification
+     * so the element matches its signed canonical form afterwards.
      *
      * @param list<X509PublicKey> $trustedKeys
      */
@@ -81,7 +78,7 @@ final class SamlSignature
         if (!$shaped) {
             return SamlFailure::SIGNATURE_SHAPE;
         }
-        // Never read, and outside what is signed: it may still hold only a signature's own elements, so nothing of SAML's hides in it.
+        // KeyInfo is never read and lies outside SignedInfo, so restrict it to signature-namespace elements.
         $keyInfoElements = $partCount === 3
             ? $parts[2]->getElementsByTagName(
                 qualifiedName: '*',
@@ -162,7 +159,7 @@ final class SamlSignature
             return SamlFailure::ALGORITHM;
         }
 
-        // The element signed is the one the signature sits in, by position; its ID is only compared, never looked up.
+        // Verify the parent element containing this signature; only compare its ID, never look it up.
         $signedId = $signed->getAttribute(qualifiedName: 'ID');
         $pointsAtItsElement =
             $signedId !== ''
@@ -178,7 +175,7 @@ final class SamlSignature
             return SamlFailure::SIGNATURE_SHAPE;
         }
 
-        // Canonical while still in place, where its namespaces are in scope; then out it comes.
+        // Canonicalize SignedInfo while in place so in-scope namespaces apply, then remove the signature.
         $canonicalSignedInfo = SamlXml::canonical(
             element: $signedInfo,
             inclusivePrefixes: $signedInfoPrefixes,
@@ -217,11 +214,11 @@ final class SamlSignature
     }
 
     /**
-     * Sign `$element` in place: its signature goes in directly under it,
-     * before `$before` (SAML's schema wants it right after the issuer), or
-     * last when there is none. The element must carry an ID. With
-     * `$certificateDer`, the signature carries that certificate, for a
-     * reader that wants to see which key signed.
+     * Signs `$element` in place by inserting the Signature element directly
+     * inside it (before `$before` to place it right after Issuer as SAML's
+     * schema expects, or last if null). `$element` must have an `ID` attribute.
+     * When `$certificateDer` is provided, embeds it in KeyInfo for peers that
+     * inspect which key signed.
      */
     public static function sign(
         DOMElement $element,

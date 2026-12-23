@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace ZanHosting\ZanSaml\_enum;
 
 /**
- * Why a SAML document was refused, each told apart: the first check it
- * fails. A response is taken only in one narrow shape, so most cases name
- * something a real provider never sends and an attack does.
+ * Reason a SAML document was rejected (reporting the first failed check).
+ * Responses are accepted only in a narrow canonical shape, so most cases
+ * represent conditions real providers never send.
  */
 enum SamlFailure
 {
@@ -45,7 +45,7 @@ enum SamlFailure
     case NO_SIGN_ON_ADDRESS;
     case NO_SIGNING_CERTIFICATE;
 
-    /** What it says of the document, as the end of a sentence about it. */
+    /** Returns the refusal clause describing this failure (suitable at the end of a sentence). */
     public function refusal(): string
     {
         return match ($this) {

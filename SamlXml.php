@@ -32,18 +32,17 @@ use const LIBXML_NONET;
 use const LIBXML_NOWARNING;
 
 /**
- * XML as SAML is read here: strictly, by one parser, once. A document is
- * UTF-8 with no document type declaration, so it defines no entities and
- * names no outside file, and it is parsed with network access off. What is
- * checked and what is read afterwards is the same tree, never a second
- * parse of the same text.
+ * Strict, single-pass XML parser for SAML documents. Requires UTF-8 without a
+ * DOCTYPE declaration (preventing entity expansion and external file access)
+ * and parses with network access disabled. Both verification and extraction
+ * operate on the same DOM tree without re-parsing.
  */
 final class SamlXml
 {
-    /** The characters XML counts as white space. */
+    /** Characters treated as whitespace in XML. */
     public const string WHITE_SPACE = " \t\r\n";
 
-    /** A time as SAML writes one: UTC to the second or finer, ending in Z. */
+    /** SAML UTC timestamp format (second or fractional-second precision, ending in `Z`). */
     private const string TIME_PATTERN = '/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/D';
 
     private const string UTF8_BYTE_ORDER_MARK = "\xEF\xBB\xBF";
@@ -51,11 +50,10 @@ final class SamlXml
     private function __construct() {}
 
     /**
-     * The document `$xml` is, or why it is refused. With
-     * `$elementsAndTextOnly`, as a response is read, a comment, a
-     * processing instruction or a CDATA section anywhere refuses it too:
-     * each can make the text a reader sees differ from the text a
-     * signature covers, and no provider sends one.
+     * Parses `$xml` into a DOMDocument or returns a SamlFailure. When
+     * `$elementsAndTextOnly` is true (as for SAML responses), comments,
+     * processing instructions, and CDATA sections are rejected because they
+     * can cause the parsed text to diverge from the signed text.
      */
     public static function read(
         string $xml,
@@ -66,7 +64,7 @@ final class SamlXml
         if ($length === 0 || $length > $longestBytes) {
             return SamlFailure::TOO_LONG;
         }
-        // A NUL is how UTF-16 and UTF-32 show in bytes that still pass as UTF-8.
+        // Reject NUL bytes so UTF-16/UTF-32 payloads cannot sneak past UTF-8 validation.
         $isUtf8 =
             !str_contains(haystack: $xml, needle: "\0")
             && mb_check_encoding(value: $xml, encoding: 'UTF-8');
@@ -101,7 +99,7 @@ final class SamlXml
                 offset: $start,
                 length: $declarationEnd - $start,
             );
-            // The bytes are UTF-8, so a declaration naming anything else would have the parser read them as other text than was scanned here.
+            // Bytes are already verified as UTF-8; reject declarations claiming another encoding.
             $namesAnEncoding =
                 stripos(
                     haystack: $declaration,
@@ -132,7 +130,7 @@ final class SamlXml
             return SamlFailure::COMMENT;
         }
         $document = new DOMDocument();
-        // No flag that loads a DTD, substitutes entities or follows an include is ever given.
+        // Never pass flags that load DTDs, expand entities, or process XInclude.
         $parsed = $document->loadXML(
             source: $xml,
             options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING,
@@ -158,7 +156,7 @@ final class SamlXml
     }
 
     /**
-     * An element's child elements, in order.
+     * Returns an element's direct child elements in document order.
      *
      * @return list<DOMElement>
      */
@@ -174,8 +172,7 @@ final class SamlXml
     }
 
     /**
-     * An element's child elements by name, each name written
-     * `{namespace}name` as name() writes it.
+     * Groups an element's direct child elements by `{namespace}localName`.
      *
      * @return array<string, list<DOMElement>>
      */
@@ -188,13 +185,13 @@ final class SamlXml
         return $byName;
     }
 
-    /** A name as childElementsByName() keys it. */
+    /** Formats a Clark-notation key matching childElementsByName(). */
     public static function name(SamlNamespace $namespace, string $name): string
     {
         return '{' . $namespace->value . '}' . $name;
     }
 
-    /** Whether an element holds nothing between its child elements but white space. */
+    /** Returns true if an element contains only child elements and whitespace text nodes. */
     public static function holdsOnlyElements(DOMElement $parent): bool
     {
         for ($child = $parent->firstChild; $child !== null; $child = $child->nextSibling) {
@@ -211,7 +208,7 @@ final class SamlXml
         return true;
     }
 
-    /** An element's text, without the white space around it. */
+    /** Returns an element's text content with surrounding XML whitespace trimmed. */
     public static function text(DOMElement $element): string
     {
         return trim(
@@ -220,7 +217,7 @@ final class SamlXml
         );
     }
 
-    /** The bytes an element's base64 text holds, white space within it passed over; null when it is not base64, or holds nothing. */
+    /** Decodes strict base64 from an element's text (ignoring whitespace), or returns null if invalid or empty. */
     public static function base64(DOMElement $element): ?string
     {
         $compact = preg_replace(
@@ -239,12 +236,10 @@ final class SamlXml
     }
 
     /**
-     * An element in exclusive canonical form, comments left out, with
-     * `$inclusivePrefixes` treated as inclusive; null when libxml cannot
-     * write it, such as for a namespace declared with a relative or
-     * malformed URI, which canonical XML forbids. libxml's own messages
-     * are kept from PHP's warnings, so a document an attacker shaped
-     * that way is refused, never a warning.
+     * Serializes an element in exclusive canonical XML (comments stripped),
+     * treating `$inclusivePrefixes` as inclusive. Returns null if libxml
+     * fails (for example, on relative or malformed namespace URIs), suppressing
+     * libxml warnings so crafted inputs fail cleanly.
      *
      * @param list<string> $inclusivePrefixes
      */
@@ -263,7 +258,7 @@ final class SamlXml
         return $canonical === false ? null : $canonical;
     }
 
-    /** Text as XML holds it, in an element or in an attribute's quotes. */
+    /** Escapes text for use in XML element content or quoted attribute values. */
     public static function escaped(string $text): string
     {
         return htmlspecialchars(
@@ -273,7 +268,7 @@ final class SamlXml
         );
     }
 
-    /** A time as SAML writes one, in Unix seconds; null when it is not one. */
+    /** Parses a SAML UTC timestamp into Unix seconds, or returns null if invalid. */
     public static function time(string $written): ?int
     {
         if (

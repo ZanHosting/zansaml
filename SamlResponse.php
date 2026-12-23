@@ -19,23 +19,20 @@ use function str_starts_with;
 use function strlen;
 
 /**
- * A provider's answer to our sign-in request (a SAML 2.0 Response, posted
- * through the browser), checked and read.
- * It is taken in one shape only: a response holding exactly one
- * assertion, directly, with a signature directly in the response, directly
- * in the assertion, or both, and nowhere else. Every signature there is
- * must check against the provider's keys. The person is then read from
- * the assertion that was checked, by walking down from it, never by
- * searching the document: an attacker who adds a second, unsigned
- * assertion beside a signed one (signature wrapping) has nowhere to put
- * it that is read.
+ * Validates and parses a SAML 2.0 Response posted through the browser.
+ * Accepts only one strict shape: a response containing exactly one direct
+ * child assertion, with a signature directly inside the response, directly
+ * inside the assertion, or both—and nowhere else. Every present signature must
+ * verify against the provider's trusted keys. All user data is then read by
+ * walking down from the verified assertion rather than searching the document,
+ * preventing XML signature wrapping attacks.
  */
 final class SamlResponse
 {
-    /** The longest response taken, in bytes of XML. Real ones are a few thousand to a few tens of thousands. */
+    /** Maximum accepted response XML size in bytes. Real responses are typically a few KB to tens of KB. */
     public const int LONGEST_BYTES = 262_144;
 
-    /** The longest posted field taken: base64 is a third longer than what it holds, and may be broken into lines. */
+    /** Maximum accepted base64 form field size (allows for 4/3 expansion plus line breaks). */
     public const int LONGEST_POSTED_BYTES = (self::LONGEST_BYTES * 3) / 2;
 
     private const string SUCCESS = 'urn:oasis:names:tc:SAML:2.0:status:Success';
@@ -64,7 +61,7 @@ final class SamlResponse
 
     private const string AUDIENCE_RESTRICTION = '{urn:oasis:names:tc:SAML:2.0:assertion}AudienceRestriction';
 
-    /** What a response may hold directly. */
+    /** Allowed direct child elements of a Response. */
     private const array RESPONSE_PARTS = [
         self::ISSUER => true,
         self::SIGNATURE => true,
@@ -73,7 +70,7 @@ final class SamlResponse
         self::ASSERTION => true,
     ];
 
-    /** What an assertion may hold directly; the statements not named above are passed over. */
+    /** Allowed direct child elements of an Assertion; statements not listed above are ignored. */
     private const array ASSERTION_PARTS = [
         self::ISSUER => true,
         self::SIGNATURE => true,
@@ -86,7 +83,7 @@ final class SamlResponse
         '{urn:oasis:names:tc:SAML:2.0:assertion}Statement' => true,
     ];
 
-    /** The conditions that are known here: any other refuses the assertion, as SAML says an unknown condition must. */
+    /** Supported Condition elements; any unknown condition rejects the assertion as SAML requires. */
     private const array CONDITIONS_PARTS = [
         self::AUDIENCE_RESTRICTION => true,
         '{urn:oasis:names:tc:SAML:2.0:assertion}OneTimeUse' => true,
@@ -96,8 +93,8 @@ final class SamlResponse
     private function __construct() {}
 
     /**
-     * The assertion in a posted `SAMLResponse` form field (base64), or why
-     * the response is refused.
+     * Verifies a base64-encoded `SAMLResponse` form field and returns its
+     * assertion, or a SamlFailure explaining why it was rejected.
      */
     public static function verify(
         string $samlResponse,
@@ -123,7 +120,7 @@ final class SamlResponse
         return self::verifyXml(xml: $xml, expected: $expected);
     }
 
-    /** The assertion in a response's XML, or why the response is refused. */
+    /** Verifies raw SAML response XML and returns its assertion, or a SamlFailure. */
     public static function verifyXml(
         string $xml,
         SamlExpectedResponse $expected,
@@ -149,7 +146,7 @@ final class SamlResponse
             return SamlFailure::NOT_A_RESPONSE;
         }
 
-        // The whole document, once: what may be nowhere, and what may be in one place only.
+        // Single pass over the document to reject forbidden elements and duplicate IDs.
         $signatureCount = 0;
         $assertionCount = 0;
         $ids = [];
@@ -217,7 +214,7 @@ final class SamlResponse
         if (!$placed) {
             return SamlFailure::SIGNATURE_PLACEMENT;
         }
-        // The response's first: it was made over the assertion with its signature still in it.
+        // Verify the response signature first because it covers the assertion with its own signature still embedded.
         foreach ([...$responseSignatures, ...$assertionSignatures] as $signature) {
             $failure = SamlSignature::failureOf(
                 signature: $signature,
@@ -228,7 +225,7 @@ final class SamlResponse
             }
         }
 
-        // From here on, only what hangs below the checked elements is read.
+        // From this point on, read only descendants of the verified elements.
         return self::read(
             response: $response,
             responseParts: $responseParts,
@@ -238,7 +235,7 @@ final class SamlResponse
     }
 
     /**
-     * The checked assertion, read against what is expected of it.
+     * Extracts and validates the verified assertion against expected response values.
      *
      * @param array<string, list<DOMElement>> $responseParts
      */
@@ -248,7 +245,7 @@ final class SamlResponse
         DOMElement $assertion,
         SamlExpectedResponse $expected,
     ): SamlAssertion|SamlFailure {
-        // Read again: its signature, when it had one, is out of it now.
+        // Re-read child elements because any enveloped assertion signature has been removed.
         $parts = SamlXml::childElementsByName(parent: $assertion);
         $issuers = $parts[self::ISSUER] ?? [];
         $subjects = $parts[self::SUBJECT] ?? [];
@@ -275,7 +272,8 @@ final class SamlResponse
                 return SamlFailure::ISSUER;
             }
         }
-        // On the response these are outside an assertion-only signature, so they can only refuse; the signed ones are in the subject's confirmation.
+        // On an assertion-only signature, Response attributes are unsigned and can only cause rejection;
+        // the signed Destination/InResponseTo checks live inside SubjectConfirmationData.
         $sentElsewhere =
             $response->hasAttribute(qualifiedName: 'Destination')
             && $response->getAttribute(qualifiedName: 'Destination')
@@ -302,7 +300,7 @@ final class SamlResponse
         if ($nameId === '' || $confirmations === []) {
             return SamlFailure::SUBJECT;
         }
-        // One confirmation that holds is enough; when none does, the first one's failure says why.
+        // One valid confirmation suffices; if none succeeds, report the first failure.
         $confirmedUntil = SamlFailure::SUBJECT;
         foreach ($confirmations as $index => $confirmation) {
             $confirmed = self::bearerConfirmedUntil(
