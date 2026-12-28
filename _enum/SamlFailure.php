@@ -8,6 +8,9 @@ namespace ZanHosting\ZanSaml\_enum;
  * Reason a SAML document was rejected (reporting the first failed check).
  * Responses are accepted only in a narrow canonical shape, so most cases
  * represent conditions real providers never send.
+ *
+ * Cases can be added in any version, so a `match` over them needs a
+ * `default`.
  */
 enum SamlFailure
 {

@@ -120,7 +120,11 @@ final class SamlResponse
         return self::verifyXml(xml: $xml, expected: $expected);
     }
 
-    /** Verifies raw SAML response XML and returns its assertion, or a SamlFailure. */
+    /**
+     * Verifies raw SAML response XML and returns its assertion, or a SamlFailure.
+     *
+     * @internal
+     */
     public static function verifyXml(
         string $xml,
         SamlExpectedResponse $expected,

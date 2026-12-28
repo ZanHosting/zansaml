@@ -8,6 +8,14 @@
 composer require zanhosting/zansaml
 ```
 
+ZanHosting's PHP libraries are released together under one version number, and libraries that use each other must have the same version. Update them all at once, because Composer can leave a library unchanged when you name only that one:
+
+```sh
+composer update "zanhosting/*"
+```
+
+Versions follow [Calendar Versioning](https://calver.org) as year, month, and count: `2026.12.0` is the first version of December 2026. Code that works with one version keeps working with every later version of the same year, unless a security fix makes a change unavoidable. Anything marked `@internal` can change in any version.
+
 Requires PHP 8.5 or newer with the extensions `ctype`, `dom`, `filter`, `hash`, `json`, `libxml`, `mbstring`, `openssl`, `sodium`, and `zlib`.
 
 ## Usage
@@ -82,11 +90,11 @@ if ($assertion instanceof SamlAssertion) {
 
 - `SamlMetadata`: Parses identity provider metadata (`readIdentityProvider()`) into a `SamlIdentityProvider` or `SamlFailure`, and builds service provider metadata XML (`serviceProvider()`).
 - `SamlAuthnRequest`: Creates an `AuthnRequest` (`create()`) and signs it for HTTP-Redirect (`redirectUrl()`) or HTTP-POST (`signedPostField()`).
-- `SamlResponse`: Verifies a base64-encoded `SAMLResponse` form field (`verify()`) or raw XML (`verifyXml()`) against a `SamlExpectedResponse`, returning either a `SamlAssertion` or a `SamlFailure`.
-- `SamlSignature`: Signs and verifies enveloped XML signatures (RSA-SHA256 and ECDSA-SHA256) using exclusive canonicalization.
-- `SamlXml`: Strict XML loader and helper utilities that refuse any document with a DTD or doctype, never load external entities, includes, or network resources, and refuse comments, processing instructions, and CDATA in a response (not in metadata).
+- `SamlResponse`: Verifies a base64-encoded `SAMLResponse` form field (`verify()`) against a `SamlExpectedResponse`, returning either a `SamlAssertion` or a `SamlFailure`.
+- Signatures are enveloped XML signatures (RSA-SHA256 and ECDSA-SHA256) with exclusive canonicalization.
+- XML is loaded strictly: the library refuses any document with a DTD or doctype, never loads external entities, includes, or network resources, and refuses comments, processing instructions, and CDATA in a response (not in metadata).
 - `_dto\SamlAssertion`, `_dto\SamlExpectedResponse`, and `_dto\SamlIdentityProvider`: Value objects for assertions, validation expectations, and parsed metadata.
-- `_enum\SamlBinding`, `_enum\SamlFailure`, `_enum\SamlNamespace`, and `_enum\SamlSignatureAlgorithm`: Protocol and error enums.
+- `_enum\SamlFailure`: Why a document was refused. Cases can be added in any version, so a `match` over them needs a `default`.
 
 ## Security, contributing, and license
 

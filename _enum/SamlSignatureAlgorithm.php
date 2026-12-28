@@ -10,6 +10,8 @@ use ZanHosting\ZanCrypto\x509\_enum\X509KeyType;
  * XML Signature algorithms generated and accepted by zansaml: RSA
  * (PKCS #1 v1.5) or ECDSA over SHA-256. Other algorithms (such as SHA-1 or
  * HMAC) are intentionally unsupported.
+ *
+ * @internal
  */
 enum SamlSignatureAlgorithm: string
 {

@@ -35,6 +35,8 @@ use const PREG_SPLIT_NO_EMPTY;
  * embedded keys) are rejected because they enable known SAML bypasses. Keys
  * must always come from the caller's trusted list; embedded keys and
  * certificates are never trusted.
+ *
+ * @internal
  */
 final class SamlSignature
 {

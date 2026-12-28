@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanSaml\_enum;
 
-/** Browser bindings supported for transporting SAML messages. */
+/**
+ * Browser bindings supported for transporting SAML messages.
+ *
+ * @internal
+ */
 enum SamlBinding: string
 {
     /** Carried in the query string of a browser redirect. */

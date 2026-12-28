@@ -30,7 +30,12 @@ final readonly class SamlAuthnRequest
 {
     private function __construct(
         /** Request ID that the provider's response must reference in `InResponseTo`. */ public string $id,
-        /** Unsigned AuthnRequest XML. */ public string $xml,
+        /**
+         * Unsigned AuthnRequest XML.
+         *
+         * @internal
+         */
+        public string $xml,
     ) {}
 
     /**

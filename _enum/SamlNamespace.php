@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanSaml\_enum;
 
-/** XML namespaces used in SAML 2.0 documents. */
+/**
+ * XML namespaces used in SAML 2.0 documents.
+ *
+ * @internal
+ */
 enum SamlNamespace: string
 {
     case PROTOCOL = 'urn:oasis:names:tc:SAML:2.0:protocol';

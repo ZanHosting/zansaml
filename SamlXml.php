@@ -36,6 +36,8 @@ use const LIBXML_NOWARNING;
  * DOCTYPE declaration (preventing entity expansion and external file access)
  * and parses with network access disabled. Both verification and extraction
  * operate on the same DOM tree without re-parsing.
+ *
+ * @internal
  */
 final class SamlXml
 {
