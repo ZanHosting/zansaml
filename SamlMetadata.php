@@ -14,6 +14,7 @@ use function base64_encode;
 use function count;
 use function in_array;
 use function preg_split;
+use function trim;
 use const PREG_SPLIT_NO_EMPTY;
 
 /**
@@ -134,9 +135,16 @@ final class SamlMetadata
             redirectSignOnUrl: $redirectSignOnUrl,
             postSignOnUrl: $postSignOnUrl,
             signingCertificates: $certificates,
-            wantsRequestsSigned: $descriptor->getAttribute(
-                qualifiedName: 'WantAuthnRequestsSigned',
-            ) === 'true',
+            // An XML boolean is written as a word or as a digit.
+            wantsRequestsSigned: in_array(
+                needle: trim(
+                    string: $descriptor->getAttribute(
+                        qualifiedName: 'WantAuthnRequestsSigned',
+                    ),
+                ),
+                haystack: ['true', '1'],
+                strict: true,
+            ),
         );
     }
 
