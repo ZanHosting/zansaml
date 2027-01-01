@@ -93,6 +93,7 @@ if ($assertion instanceof SamlAssertion) {
 - `SamlResponse`: Verifies a base64-encoded `SAMLResponse` form field (`verify()`) against a `SamlExpectedResponse`, returning either a `SamlAssertion` or a `SamlFailure`.
 - Signatures are enveloped XML signatures (RSA-SHA256 and ECDSA-SHA256) with exclusive canonicalization.
 - XML is loaded strictly: the library refuses any document with a DTD or doctype, never loads external entities, includes, or network resources, and refuses comments, processing instructions, and CDATA in a response (not in metadata).
+- The library checks neither a metadata document's signature nor the addresses in it. Take metadata only from a source you trust, over HTTPS, and before you send a browser to a sign-on URL, check that it starts with `https://` and is on a host you expect.
 - `_dto\SamlAssertion`, `_dto\SamlExpectedResponse`, and `_dto\SamlIdentityProvider`: Value objects for assertions, validation expectations, and parsed metadata.
 - `_enum\SamlFailure`: Why a document was refused. Cases can be added in any version, so a `match` over them needs a `default`.
 
